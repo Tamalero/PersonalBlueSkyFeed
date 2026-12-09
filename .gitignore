@@ -13,3 +13,22 @@ npm-debug.log*
 .idea/
 .env.local
 .env.*.local
+
+# LLM / AI-assistant context files: kept local, never published
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.claude/
+.cursor/
+.cursorrules
+.windsurfrules
+.clinerules
+.kilocode/
+.roo/
+.aider*
+.continue/
+.codex/
+.gemini/
+.github/copilot-instructions.md
+.github/instructions/
