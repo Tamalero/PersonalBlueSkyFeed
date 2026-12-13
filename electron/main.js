@@ -4,7 +4,8 @@ const path = require('path');
 const http = require('http');
 
 // Credentials live in the OS user-data dir so they survive app updates.
-// On Linux: ~/.config/BlueSkyFeed/credentials.txt
+// On Linux: ~/.config/bluesky-media-feed/ (credentials.enc; a credentials.txt
+// dropped there is encrypted on startup and moved to the Trash).
 app.whenReady().then(() => {
   process.env.CREDENTIALS_PATH = path.join(app.getPath('userData'), 'credentials.txt');
   process.env.NODE_ENV = 'production';

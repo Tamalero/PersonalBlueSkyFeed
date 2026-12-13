@@ -123,7 +123,9 @@ Three assets are uploaded to each GitHub Release:
 Two credential storage formats are supported. The backend tries the encrypted file first, then falls back to plaintext.
 
 ### Plaintext (`credentials.txt`)
-**File**: `credentials.txt` in the project root (dev) or `~/.config/BlueSkyFeed/credentials.txt` (AppImage).
+**File**: `credentials.txt` in the project root (dev) or `~/.config/bluesky-media-feed/credentials.txt` (AppImage).
+
+**Input only.** On startup `migratePlaintextCredentials()` encrypts it into `credentials.enc` (replacing an older one), decrypts the result to check it, then moves the `.txt` to the Trash (`gio trash`, then `trash-put`, then `kioclient`; never a hard delete). If no trash tool works, or the file lacks `handle:`/`app:`, it is left in place with a console warning. Trashing fails on tmpfs (`/tmp`) by design.
 
 **Format**:
 ```
@@ -135,20 +137,20 @@ app: xxxx-xxxx-xxxx-xxxx
 - `app` — an App Password from https://bsky.app/settings/app-passwords (NOT your main password)
 
 ### Encrypted (`credentials.enc`)
-**File**: `credentials.enc` alongside `credentials.txt`, created when the user checks "Save credentials" in the login form.
+**File**: `credentials.enc` alongside `credentials.txt`, created when the user checks "Save credentials" in the login form, or from `credentials.txt` on startup. Written with mode `0600`.
 
 **Encryption**: AES-256-GCM. The key is derived with `scryptSync` from `hostname::username` with salt `bsf-salt-v1`, producing a 32-byte key cached in memory after first derivation. The file is JSON: `{ iv, tag, data }` (all hex-encoded).
 
 **Security model**: Protects against theft of the file alone. Anyone with access to the same machine account can rederive the key. For a single-user personal app this is appropriate — significantly better than plaintext without requiring a master password.
 
-Both files are excluded from git via `.gitignore`. In the packaged AppImage, `electron/main.js` sets `CREDENTIALS_PATH` to the OS user-data directory (`~/.config/BlueSkyFeed/`) before starting the server, so credentials survive app updates. The manual login form is always available as a fallback.
+Both files are excluded from git via `.gitignore`. In the packaged AppImage, `electron/main.js` sets `CREDENTIALS_PATH` to the OS user-data directory (`~/.config/bluesky-media-feed/`, named after the package `name`) before starting the server, so credentials survive app updates. The manual login form is always available as a fallback.
 
 ---
 
 ## API Endpoints
 
 ### `POST /api/auto-login`
-Reads `credentials.txt` (path from `CREDENTIALS_PATH` env var, falls back to `../credentials.txt`).
+Reads `credentials.enc` next to `CREDENTIALS_PATH` (default `../credentials.txt`); falls back to the `.txt` only if the startup encryption failed.
 - **Response**: `{ success: true, handle: "..." }`
 - **Error**: `{ error: "..." }` — status 400 (missing) or 401 (wrong password)
 
@@ -322,7 +324,7 @@ Like and repost counts are updated **optimistically** (state changes immediately
 ## Electron AppImage — Key Details
 
 ### `electron/main.js`
-1. Sets `CREDENTIALS_PATH` (to `~/.config/BlueSkyFeed/credentials.txt`) and `NODE_ENV=production` **before** requiring `backend/server.js`
+1. Sets `CREDENTIALS_PATH` (to `~/.config/bluesky-media-feed/credentials.txt`) and `NODE_ENV=production` **before** requiring `backend/server.js`
 2. Requires the Express server in-process — no child process / fork needed, since Electron's main process is Node.js
 3. Polls `GET /api/health` every 100 ms until the server is ready, then calls `createWindow()`
 4. `createWindow()` creates the `BrowserWindow` and loads `http://localhost:5000`
@@ -416,7 +418,7 @@ readelf -p .upd_info Bluesky-Media-Feed-x.y.z.AppImage
 |----------|---------|---------|
 | `PORT` | `5000` | Express server port |
 | `BLUESKY_SERVICE_URL` | `https://bsky.social` | Bluesky AT Protocol endpoint |
-| `CREDENTIALS_PATH` | `../credentials.txt` (relative to backend/) | Full path to credentials file; set by Electron to `~/.config/BlueSkyFeed/credentials.txt` |
+| `CREDENTIALS_PATH` | `../credentials.txt` (relative to backend/) | Full path to credentials file; set by Electron to `~/.config/bluesky-media-feed/credentials.txt` |
 | `NODE_ENV` | — | Set to `production` by Electron; enables static file serving and disables CORS |
 | `GH_TOKEN` | — | GitHub token with `repo` scope; required only when running `npm run release` |
 
@@ -499,7 +501,7 @@ await agent.post({
 5. **`post.viewer` contains like/repost state** for the authenticated user. Non-null `viewer.like` means the user has liked it; the value is the like URI needed to undo.
 6. **Session is in-memory** — restarting the backend logs out the current user and clears the follows cache.
 7. **No database** — the backend is stateless except for the in-memory `agent`, follows cache, and their associated timestamps.
-8. **Credentials path differs between dev and AppImage**: dev uses `../credentials.txt` (root of repo); AppImage uses `~/.config/BlueSkyFeed/credentials.txt`.
+8. **Credentials path differs between dev and AppImage**: dev uses `../credentials.txt` (root of repo); AppImage uses `~/.config/bluesky-media-feed/credentials.txt`. Either is encrypted to `credentials.enc` on startup and then trashed.
 9. **Vite proxy** — in dev, Vite on `:3000` proxies `/api/*` to Express on `:5000`. In production (AppImage), Express serves the built frontend directly on `:5000` — no Vite.
 10. **External links in Electron**: `setWindowOpenHandler` handles `target="_blank"` links; `will-navigate` handles in-window navigation. Both call `shell.openExternal()`. In the web browser, `target="_blank"` opens a new tab natively — no special handling needed.
 11. **Auto-updater only runs when `app.isPackaged`** — skipped entirely in dev mode.

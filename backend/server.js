@@ -110,18 +110,73 @@ function parseCredentialContent(content) {
   return creds;
 }
 
+// Owner-only (0600) write, also tightening a file that already exists.
+function writeEncryptedCredentials(handle, appPassword) {
+  const { enc } = getCredPaths();
+  fs.writeFileSync(enc, encryptCredentials(`handle: ${handle}\napp: ${appPassword}\n`), { encoding: 'utf-8', mode: 0o600 });
+  fs.chmodSync(enc, 0o600);
+  return enc;
+}
+
+// Move a file to the desktop Trash (recoverable). Never hard-deletes:
+// if no trash tool works, the file is left in place and false is returned.
+function moveToTrash(file) {
+  const { execFileSync } = require('child_process');
+  for (const [cmd, args] of [['gio', ['trash', '--', file]], ['trash-put', ['--', file]], ['kioclient', ['move', file, 'trash:/']]]) {
+    try {
+      execFileSync(cmd, args, { stdio: 'ignore' });
+      if (!fs.existsSync(file)) return true;
+    } catch { /* tool missing or failed: try the next one */ }
+  }
+  return false;
+}
+
+// A plaintext credentials.txt is accepted as input only: on startup it is
+// encrypted into credentials.enc (replacing an older one, so editing the .txt
+// still works for changing credentials), checked by decrypting it again, and
+// then the .txt is moved to the Trash so the app password is not left on disk.
+function migratePlaintextCredentials() {
+  const { txt, enc } = getCredPaths();
+  if (!fs.existsSync(txt)) return;
+  try {
+    const creds = parseCredentialContent(fs.readFileSync(txt, 'utf-8'));
+    if (!creds.handle || !creds.app) {
+      console.warn(`credentials.txt at ${txt} has no handle:/app: lines; left as is.`);
+      return;
+    }
+    writeEncryptedCredentials(creds.handle, creds.app);
+    const check = parseCredentialContent(decryptCredentials(fs.readFileSync(enc, 'utf-8')));
+    if (check.handle !== creds.handle || check.app !== creds.app) {
+      throw new Error('encrypted copy did not decrypt back to the same values');
+    }
+    if (moveToTrash(txt)) {
+      console.log(`Encrypted credentials.txt into ${enc} and moved the plaintext file to the Trash.`);
+    } else {
+      console.warn(`Encrypted credentials into ${enc}, but could not move ${txt} to the Trash; remove it yourself.`);
+    }
+  } catch (err) {
+    console.error('Could not encrypt credentials.txt (left in place):', err.message);
+  }
+}
+
 function loadCredentials() {
   try {
     const { txt, enc } = getCredPaths();
     if (fs.existsSync(enc)) {
       return parseCredentialContent(decryptCredentials(fs.readFileSync(enc, 'utf-8')));
     }
-    return parseCredentialContent(fs.readFileSync(txt, 'utf-8'));
+    if (fs.existsSync(txt)) {
+      // Only reached if the startup migration failed.
+      return parseCredentialContent(fs.readFileSync(txt, 'utf-8'));
+    }
+    return null;
   } catch (err) {
     console.error('Error loading credentials:', err.message);
     return null;
   }
 }
+
+migratePlaintextCredentials();
 
 app.post('/api/auto-login', async (req, res) => {
   try {
@@ -157,8 +212,7 @@ app.post('/api/save-credentials', (req, res) => {
   try {
     const { handle, password } = req.body;
     if (!handle || !password) return res.status(400).json({ error: 'Handle and password required' });
-    const { enc } = getCredPaths();
-    fs.writeFileSync(enc, encryptCredentials(`handle: ${handle}\napp: ${password}\n`), 'utf-8');
+    writeEncryptedCredentials(handle, password);
     res.json({ success: true });
   } catch (err) {
     console.error('Save credentials error:', err.message);

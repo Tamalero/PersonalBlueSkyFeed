@@ -57,7 +57,7 @@ Two formats are supported. The app tries encrypted first, then falls back to pla
 When you check "Save credentials" in the login form, the app writes `credentials.enc` — an AES-256-GCM encrypted JSON file. The key is derived from your machine's hostname + username via `scrypt` and never leaves your machine.
 
 ### Plaintext (manual / advanced)
-Create `credentials.txt` in the app's config directory (`~/.config/BlueSkyFeed/` when running as an AppImage):
+Create `credentials.txt` in the app's config directory (`~/.config/bluesky-media-feed/` when running as an AppImage, the repo root in dev). On the next start the app encrypts it into `credentials.enc` and moves the plaintext file to the Trash, so the app password does not stay on disk in plain text. To change credentials later, drop in a new `credentials.txt` the same way:
 ```
 handle: your.handle.bsky.social
 app: xxxx-xxxx-xxxx-xxxx
