@@ -84,7 +84,9 @@ console.log('Patch verified OK');
 
 // ── Generate zsync ────────────────────────────────────────────────────────────
 const zsyncPath = `${appImagePath}.zsync`;
-run(`zsyncmake "${appImagePath}" -o "${zsyncPath}"`);
+// -u must be the bare file name: zsyncmake otherwise writes the absolute local
+// path into the URL: header, which is published and breaks delta updates.
+run(`zsyncmake "${appImagePath}" -u "${normalised}" -o "${zsyncPath}"`);
 
 // ── Recompute sha512 + size for latest-linux.yml ──────────────────────────────
 const appImageBuf = fs.readFileSync(appImagePath);
