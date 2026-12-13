@@ -523,3 +523,4 @@ await agent.post({
 | 1.3.1 | 2026-05-09 | Auto-updater fix: removed bad setFeedURL, rely on bundled app-update.yml GitHub provider |
 | 1.4.0 | 2026-05-09 | Encrypted credential storage; Save credentials checkbox in login form |
 | 1.4.1 | 2026-05-09 | Fix: patch `.upd_info` ELF section post-build so GearLever shows update link; add `scripts/release.js` release pipeline; generate `.zsync` for delta updates |
+| 1.4.2 | 2026-12-12 | A plaintext `credentials.txt` is encrypted into `credentials.enc` on startup and moved to the Trash; `credentials.enc` written 0600; config dir documented as `~/.config/bluesky-media-feed/` |
